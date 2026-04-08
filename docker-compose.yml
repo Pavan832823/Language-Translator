@@ -1,0 +1,54 @@
+version: '3.9'
+
+services:
+  # ─── Backend (FastAPI) ─────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai_translator_backend
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=sqlite:///./data/translator.db
+      - SECRET_KEY=${SECRET_KEY:-change-this-secret-key-in-production}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=1440
+      - RESEND_API_KEY=${RESEND_API_KEY:-re_QE1s4LyY_6RseprYyBPptiAFwxzpKnbFv}
+      - FROM_EMAIL=${FROM_EMAIL:-AI Translator <onboarding@resend.dev>}
+      - DEVICE=${DEVICE:-cpu}
+      - MODEL_CACHE_DIR=/app/model_cache
+    volumes:
+      - ./data:/app/data          # SQLite database persistence
+      - ./model_cache:/app/model_cache  # HuggingFace model cache
+    ports:
+      - "8000:8000"
+    networks:
+      - translator_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # ─── Frontend (React + Nginx) ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ai_translator_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - translator_net
+
+networks:
+  translator_net:
+    driver: bridge
+
+volumes:
+  data:
+  model_cache:
